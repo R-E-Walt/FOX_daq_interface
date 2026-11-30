@@ -36,6 +36,7 @@ from axion_haloscope.rebin                import rebin_ml, grand_spectrum_ml
 from axion_haloscope.groups               import group_creation, group_creation_sim, group_spectra
 from axion_haloscope.sigma_clipping       import claude_clipping, blue_clipping, finalise_specs, general_clipping
 from axion_haloscope.utils                import create_directory, find_project_root, load_yaml_config
+from axion_haloscope.MB_fit               import fit_to_candidates
 
 mpl.use("Agg")
 #mpl.rcParams.update({
@@ -800,7 +801,7 @@ def main():
     # =======================================================================
     combined, sigma_c, counts = combine_ml(proc, rf_map_new, total_rf_bins=len(rf))
     graphs.plot_combination(rf, combined, main_plots_dir)
-
+    fits=fit_to_candidates(rf,combined,sigma_c,main_plots_dir)
     # =======================================================================
     # Rebin + Grand Spectrum (SHM template)
     # =======================================================================
