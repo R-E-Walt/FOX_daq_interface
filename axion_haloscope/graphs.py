@@ -658,6 +658,45 @@ def plot_candidates(freqs_r, zvals, theta, cands, run_dir):
     fig.savefig(run_dir/"candidates.png", dpi=150)
     plt.close(fig)
 
+def plot_candidates_with_injections(freqs_r, zvals, cands, colour_vals, run_dir, file_names):
+    # will need to change this to make it less ugly
+    # plots candidates as before, but adds in lines for injected axion freq calculated from colour_vals
+    cands_agree = []
+    colours_agree = []
+    cand_index=[]
+    files=[]
+    fig, ax = plt.subplots(figsize=(13, 7))
+    for i in range(len(cands)):
+            cand_freq=freqs_r[cands[i]]
+            for m in range (len(colour_vals)):
+                if np.abs(cand_freq/1e6-colour_vals[m]*1e3) < 0.001:
+                    cands_agree.append(cand_freq/1e9)
+                    cand_index.append(cands[i])
+                    files.append(file_names[m])
+                    colours_agree.append(colour_vals[m])
+             
+    # plot the z-score trace
+    ax.plot(freqs_r/1e9, zvals, color='lightpink', lw=0.7, label="z-score")
+
+    if len(cands) >0:
+        if len(colours_agree)<10:
+            ax.scatter(cands_agree, zvals[cand_index],
+                       color="tab:orange", s=30, zorder=5, label="candidates")
+            for i in range(len(colours_agree)):
+                ax.axvline(colours_agree[i], color="black", ls="--", label=file_names[i])
+        else: 
+            for i in range(len(colours_agree)):
+                ax.axvline(colours_agree[i], color="black", ls="--")
+    
+
+    ax.set(xlabel="Frequency [GHz]", ylabel="z",
+           title="Grand spectrum with candidate and injection markers")
+    ax.grid(alpha=0.3); ax.legend()
+    #ax.set_xlim(0.0005,0.0008)
+    fig.tight_layout()
+    fig.savefig(run_dir/"candidates_with_injections.png", dpi=150)
+    plt.close(fig)
+
 def plot_data_cleaning(freq, spec,metadata, baseline, threshold, residuals, spec_idx, masked_this_iteration, masked_previously, mask, unmasked, base, iteration, run_dir):
 
     res_freq_array = np.asarray(metadata.res_freqs, dtype=float)
