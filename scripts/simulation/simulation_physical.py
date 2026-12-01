@@ -27,7 +27,7 @@ from axion_haloscope.limit        import compute_local_snr_template, coupling_li
 from axion_haloscope.graphs       import plot_exclusion
 from axion_haloscope.lineshape    import shm_maxwell_template
 from axion_haloscope.rebin        import rebin_ml, grand_spectrum_ml
-from axion_haloscope.simulation_physical   import simulate_spectra
+from axion_haloscope.simulation_adv  import simulate_spectra
 from axion_haloscope.width_fq     import width_from_fq
 
 
