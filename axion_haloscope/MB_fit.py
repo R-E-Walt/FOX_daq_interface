@@ -49,7 +49,7 @@ def shm_maxwell_profile(
     v_grid, p_v = shm_speed_pdf(v0=v0, v_esc=v_esc, v_earth=v_earth,nv=5*len(freqs_hz))
 
     f_shift = (f0_hz**2 / (C*C)) * (v_grid**2)
-    coeff=(np.max(freqs_hz)-np.min(freqs_hz)-f0_hz)/(np.max(f_shift)-np.min(f_shift))
+    coeff=(np.max(freqs_hz)-np.min(freqs_hz))/(np.max(f_shift)-np.min(f_shift))
     #coefficient to make sure frequency grids are mapping properly
     f_vals = f0_hz + coeff*f_shift
     prof =p_v*v_grid
@@ -105,7 +105,7 @@ def fit_to_candidates(
     psd : np.ndarray
         This is the psd of the combined spec
     sigma:
-        list of standard deviations on the data points (bins)
+        list of errors on bins
     main_plots_dir: str
         where the output plots get saved to. At the moment it is just the main_plots directory
     
@@ -131,27 +131,26 @@ def fit_to_candidates(
         f_cut=[]
         s_cut=[]
         p_err=[]
-        if psd[i]>0 and -0.1e6< freqs_hz[i]<0.1e6:
+        if psd[i]>np.mean(psd) and -0.1e6< freqs_hz[i]<0.1e6:
             # only fit to raised peaks
             m=1
             p_cut.append(psd[i+m-2])
             f_cut.append(freqs_hz[i+m-2])
             s_cut.append(sigma[i+m-2])
-            p_err.append(0.5*(0.5*np.abs(psd[i+m-1]-psd[i+m-1-1])+0.5*np.abs(psd[i+m-1-1]-psd[i+m-2-1])))
-            while psd[i+m-1]>0:
+            
+            while psd[i+m-1]>np.mean(psd):
                 p_cut.append(psd[i+m-1])
                 f_cut.append(freqs_hz[i+m-1])
                 s_cut.append(sigma[i+m-1])
-                p_err.append(0.5*(0.5*np.abs(psd[i+m]-psd[i+m-1])+0.5*np.abs(psd[i+m-1]-psd[i+m-2])))
+                
                 m=m+1
             # assume that any adjacent raised bins are part of same candidate
             p_cut.append(psd[i+m])
             f_cut.append(freqs_hz[i+m])
             s_cut.append(sigma[i+m])
-            p_err.append(0.5*(0.5*np.abs(psd[i+m+1]-psd[i+m-1+1])+0.5*np.abs(psd[i+m-1+1]-psd[i+m-2+1])))
-       
+            
     
-        if len(f_cut)>4 and np.max(f_cut)-np.min(f_cut)>10e3:
+        if len(f_cut)>4 and np.max(f_cut)-np.min(f_cut)>1e3: # over a min span of 1 kHz
             # assume a minimum linewidth for axion peak
             dof=len(f_cut)-2 # degrees of freedom for reduced chi-squared
             amplitude_guess=psd[i+int((m-1)/5)]*(np.max(f_cut)-np.min(f_cut))
@@ -164,24 +163,24 @@ def fit_to_candidates(
 
             try:
 
-                popt, pcov = curve_fit(shm_fit_model, f_cut, p_cut, p0=initial_guess,method="trf", sigma=p_err) 
+                popt, pcov = curve_fit(shm_fit_model, f_cut, p_cut, p0=initial_guess,method="trf", sigma=s_cut) 
                 fit_params.append(popt)
                 fit_errors.append(np.sqrt(np.diag(pcov)))
 
-                fitted_x=np.linspace(np.min(f_cut),np.max(f_cut),(len(f_cut)))
+                fitted_x=np.linspace(np.min(f_cut),np.max(f_cut),3*(len(f_cut)))
 
                 fitted_y=shm_fit_model(fitted_x, *popt)
                 red_fitted_y=shm_fit_model(f_cut, *popt)
-                chisq=red_chisq(p_cut,red_fitted_y,dof,p_err)
+                chisq=red_chisq(p_cut,red_fitted_y,dof,s_cut)
 
                 # parameter error bands
                 y1 = shm_fit_model(fitted_x, popt[0] - pcov[0,0]**0.5, popt[1] - pcov[1,1]**0.5)
                 y2 = shm_fit_model(fitted_x, popt[0] + pcov[0,0]**0.5, popt[1] + pcov[1,1]**0.5)
 
                 print(chisq)
-                if np.abs(chisq)<100: # change this
-                    plt.fill_between(fitted_x, y1, y2, facecolor="gray", alpha=0.45)
-                    plt.plot(fitted_x, fitted_y, linewidth=1,linestyle="--", color='black', label=f"Chi^2 = {chisq}")
+                
+                plt.fill_between(fitted_x, y1, y2, facecolor="gray", alpha=0.45)
+                plt.plot(fitted_x, fitted_y, linewidth=1,linestyle="--", color='black', label=f"Chi^2 = {chisq}")
             except RuntimeError:
                 print("A Maxwell-Boltzmann Curve could not be fitted to the spectrum cut.")
         i=i+m   
