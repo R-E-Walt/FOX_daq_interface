@@ -1,5 +1,5 @@
 input:
-  input_mode: "convert_data"              # "read_data", "convert_data", or "simulation"
+  input_mode: "simulation"              # "read_data", "convert_data", or "simulation"
                                           # note if "simulation", please make sure simulation information is filled out
   directory: "input/Jan"            # location of either raw data (for input_mode = "convert_data"), 
                                           # or location of file to be read (for input_mode = "read_data")
@@ -37,10 +37,15 @@ quality:
   end_time: ["2026-02-01 00:10:58"]   # list of end times of the known bad data in format YYYY-MM-DD HH:MM:SS
   data_cleaning: false                # check if early data cleaning should be completed
   time_array_index: 1                 # choose which time range to use in the predetermined array in Time Cutting
+  trim_by_freq: true                  # choose whether spectra should be trimmed to a certain freq range
+  max_freq: 3e6                       # maximum freq for trimming
+  min_freq: -3e6                      # min freq for trimming
 
 baseline:
+  warm_baseline_removal: true    # configure whether warm baseline removal and sigma clipping should be used
   sg_window_warm: 351     # total window length for warm SG filter
   sg_poly_warm: 4         # polynomial order for warm SG filter
+  cold_baseline_removal: true   #configure whether cold baseline removal should be used
   sg_window_cold: 351     # total window length for cold SG filter
   sg_poly_cold: 4         # polynomial order for cold SG filter
   spacing_minutes: 30     # group spacing in which to group different groups (minutes)
