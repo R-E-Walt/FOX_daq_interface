@@ -121,6 +121,7 @@ def main():
     if diagnostic_mode:
         raw_run_dir = create_directory(diag_run_dir, "raw_spectra_plots")
 
+    kept=[]
     
     if "simulation" not in inp["input_mode"] :
         if diagnostic_mode:
@@ -277,8 +278,10 @@ def main():
                 no_inj_files.append([sset_zeros_cw_freq.metadata.file_names[idx], sset_zeros_cw_freq.metadata.dates[idx]])
             if len(bad_zeros_cw_freq) != 0 and diagnostic_mode:
                 print(f"[QC]: {len(bad_zeros_cw_freq)} spectra have no injected axion (cw_freq = 0)")
-    
-    
+
+        if len(kept)==0 and len(invalid_files)==0:
+            kept=[i for i in range(len(specs))]
+
         print(f"[QC]: {len(kept)} / {len(kept) + len(invalid_files)} files are valid and suitable for anaylsis, {len(invalid_files)} files are invalid.")
         # replace arrays with filtered ones for the rest of the chain
         specs, fper, rf, rf_map, metadata = sset.spectra, sset.freqs_per_spec, sset.rf_grid, sset.rf_index_map, sset.metadata
@@ -415,11 +418,18 @@ def main():
     # =======================================================================
     # SPECTRUM CUTS
     # =======================================================================
-    if "simulation" not in inp["input_mode"]:
-        sset = cut_by_values(sset, cut_min_val = -0.3e6, cut_max_val = 2.3e6)
+    old_sset=sset
+    trim_min=qc["min_freq"]
+    trim_max=qc["max_freq"]
+    if "simulation" not in inp["input_mode"] and qc["trim_by_freq"]:
+        sset = cut_by_values(sset, cut_min_val = trim_min, cut_max_val = trim_max)
     specs, fper, rf, rf_map, metadata = sset.spectra, sset.freqs_per_spec, sset.rf_grid, sset.rf_index_map, sset.metadata
 
-    if diagnostic_mode:
+    if diagnostic_mode and qc["trim_by_freq"]:
+        if len(sset.spectra) == 0 and len(old_sset.spectra) != 0:
+            raise ValueError("Frequency Cut has returned 0 Spectra - Please ensure the frequency filter is selecting the correct data")
+        print(f"[SC]: Trimming spectra to the {trim_min}-->{trim_max} Hz range")
+
         cut_run_dir = create_directory(diag_run_dir, "cut_spectra")
 
 
@@ -493,7 +503,7 @@ def main():
     # Warm Baseline Removal
     # =======================================================================
 
-    if diagnostic_mode:
+    if diagnostic_mode and base["warm_baseline_removal"]:
         print("=" * 60)
         print("Warm Baseline Removal")
         print("=" * 60)
@@ -755,21 +765,22 @@ def main():
     # --------------------
     # Final Baseline Removal
     # --------------------
-    specs, fper = finalise_specs(base["clipping_mode"].lower(), group_avg_spectra, grand_group, group_sg_fits, grand_group_masks)
-
     colour_vals = np.abs(cw_freqs - res_freqs*1e9) / 1e9  # Hz -> GHz
 
 
-    graphs.plot_groups("baseline_removal", fper, specs, colour_vals, r"$|f_{\rm CW} - f_{\rm res}|$  [GHz]", 
-                    main_plots_dir, "Group-averaged spectra with initial SG fits  (dashed = fit)",
-                    "warm_baseline_removal.png", cmap=plt.cm.inferno)
+    if base["warm_baseline_removal"]:
+        specs, fper = finalise_specs(base["clipping_mode"].lower(), group_avg_spectra, grand_group, group_sg_fits, grand_group_masks)
+
+        graphs.plot_groups("baseline_removal", fper, specs, colour_vals, r"$|f_{\rm CW} - f_{\rm res}|$  [GHz]",
+                        main_plots_dir, "Group-averaged spectra with initial SG fits  (dashed = fit)",
+                        "warm_baseline_removal.png", cmap=plt.cm.inferno)
 
   
     # =======================================================================
     # "Cold" Baseline Removal
     # =======================================================================
 
-    if diagnostic_mode:
+    if diagnostic_mode and base["cold_baseline_removal"]:
         print("=" * 60)
         print("Cold Baseline Removal")
         print("=" * 60)
@@ -792,7 +803,12 @@ def main():
             polyorder=base["sg_poly_cold"],
             subtract_one=True,
         )
-        proc.append(processed)
+        if base["cold_baseline_removal"]:
+
+            proc.append(processed)
+
+        else:
+            proc.append(s)
 
     rf_map_new = [i - i[0] for i in rf_map]
 
