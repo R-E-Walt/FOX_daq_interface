@@ -821,13 +821,23 @@ def main():
     # =======================================================================
     # Rebin + Grand Spectrum (SHM template)
     # =======================================================================
-    rebin_width, template_width = rb["C"], rb["K"]
-    data_rebinned, sigma_dr, _ = rebin_ml(combined, sigma_c, rebin_width=rebin_width)
-    feqs_rebinned = rf[:len(data_rebinned)*rebin_width:rebin_width] + (rebin_width//2)* (fper[0][1] - fper[0][0])
-    f0 = feqs_rebinned[len(feqs_rebinned)//2]
-    f0 = np.average(metadata.res_freqs) * 1e9
+    if rb["perform_rebin"]:
+        rebin_width, template_width = rb["C"], rb["K"]
+        print(f"[RB] Rebinning data into groups of {rebin_width} bins")
+        data_rebinned, sigma_dr, _ = rebin_ml(combined, sigma_c, rebin_width=rebin_width)
+        feqs_rebinned = rf[:len(data_rebinned)*rebin_width:rebin_width] + (rebin_width//2)* (fper[0][1] - fper[0][0])
+        f0 = feqs_rebinned[len(feqs_rebinned)//2]
+        f0 = np.average(metadata.res_freqs) * 1e9
 
-    lineshape_template = shm_maxwell_template(k=template_width, bin_width_hz=rebin_width*(fper[0][1] - fper[0][0]), f0_hz=f0)
+        lineshape_template = shm_maxwell_template(k=template_width, bin_width_hz=rebin_width*(fper[0][1] - fper[0][0]), f0_hz=f0)
+    else:
+        template_width= rb["K"]
+        data_rebinned, sigma_dr = combined, sigma_c
+        feqs_rebinned = rf
+        f0 = np.average(metadata.res_freqs) * 1e9
+
+        lineshape_template = shm_maxwell_template(k=template_width, bin_width_hz=(fper[0][1] - fper[0][0]), f0_hz=f0)
+
     grand_spectrum, sigma_gs = grand_spectrum_ml(data_rebinned, sigma_dr, lineshape_template)
 
     z = np.zeros_like(grand_spectrum)
