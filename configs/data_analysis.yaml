@@ -54,6 +54,7 @@ baseline:
   n_iterations: 3         # number of iterations for iterative sigma clipping
 
 rebin:
+  perform_rebin: false
   C: 10
   K: 9
 
