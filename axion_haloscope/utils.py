@@ -195,6 +195,7 @@ def load_yaml_config(
             "n_iterations":   int(_get(base, "n_iterations", 3)),
         },
         "rebin": {
+            "perform_rebin": bool(_get(rb, "perform_rebin", True)),
             "C": int(_get(rb, "C", 10)),
             "K": int(_get(rb, "K", 9)),
         },
