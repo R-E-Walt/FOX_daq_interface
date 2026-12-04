@@ -174,14 +174,19 @@ def load_yaml_config(
             "start_time":               _get(qc, "start_time", None),
             "end_time":                 _get(qc, "end_time", None),
             "data_cleaning":            bool(_get(qc, "data_cleaning", False)),
-            "time_array_index":         int(_get(qc, "time_array_index", 1))
+            "time_array_index":         int(_get(qc, "time_array_index", 1)),
+            "trim_by_freq":             bool(_get(qc, "trim_by_freq", True)),
+            "max_freq":                 float(_get(qc, "max_freq", 3e6)),
+            "min_freq":                 float(_get(qc, "min_freq", -3e6))
         },
         "alignment": {
             "gain_alignment": bool(_get(alg, "gain_alignment", True))
         },
         "baseline": {
+            "warm_baseline_removal":  bool(_get(base, "warm_baseline_removal", True)),
             "sg_window_warm": int(_get(base, "sg_window_warm", 251)),
             "sg_poly_warm":   int(_get(base, "sg_poly_warm", 2)),
+            "cold_baseline_removal":  bool(_get(base, "cold_baseline_removal", True)),
             "sg_window_cold": int(_get(base, "sg_window_cold", 401)),
             "sg_poly_cold":   int(_get(base, "sg_poly_cold", 4)),
             "spacing_minutes":float(_get(base, "spacing_minutes", 30)),
