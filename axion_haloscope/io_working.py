@@ -76,6 +76,7 @@ class SpectrumSet:
     def n_spectra(self) -> int:
         return len(self.spectra)
 
+
 def _infer_bin_width(freqs_1d: np.ndarray) -> float:
     """Calculates bin width manually"""
     df = np.diff(freqs_1d.astype(float, copy=False))
@@ -91,13 +92,16 @@ def _build_rf_grid_and_map(freqs_per_spec: List[np.ndarray],
     """
     if bin_width is None:
         bin_width = _infer_bin_width(freqs_per_spec[-1])
-
+    #print(bin_width)
     f0 = float(min(float(f.min()) for f in freqs_per_spec))
+    #print(f0)
     idx_lists: List[np.ndarray] = []
     max_idx = 0
 
     for i, fi in enumerate(freqs_per_spec):
         rel = (fi - f0) / bin_width
+        #print(np.min(fi))
+        #print(bin_width)
         idx = np.rint(rel).astype(int)
         err = np.abs(rel - idx)
         if np.any(err > tol):
@@ -108,6 +112,7 @@ def _build_rf_grid_and_map(freqs_per_spec: List[np.ndarray],
                 f"Supply bin_width explicitly or relax tol."
             )
         idx_lists.append(idx)
+        #print(idx_lists)
         if idx.size:
             max_idx = max(max_idx, int(idx.max()))
     rf_grid = f0 + np.arange(max_idx + 1, dtype=float) * bin_width
@@ -414,7 +419,9 @@ def read_qshs_hdf5(
         arr = np.asarray(h5[power_path][()], dtype=float)
         slow_controls_mode_fit   = h5["Slow_Controls/Mode-Fit"][()]
         slow_controls_status  = h5["Slow_Controls/Status"][()]
-
+        slow_controls_temps =np.asarray(h5["Slow_Controls/Temperatures"][()])
+       
+       
         file_name_str = h5.attrs["This_File"]
         if isinstance(file_name_str, bytes):
             file_name_str = file_name_str.decode("utf-8")
@@ -432,6 +439,7 @@ def read_qshs_hdf5(
         if isinstance(raw, bytes):
             raw = raw.decode("utf-8")
         status_data = json.loads(raw)
+
         
         for key, value in mode_fit_data.items():
             if key == "res_freq":
@@ -452,7 +460,7 @@ def read_qshs_hdf5(
             file_names=file_name_str,
             invalid_files= None,
             b_vals=None,
-            temps=None,
+            temps=slow_controls_temps[:][11][2], # this is the minimum temp, other temp data is included
             q_factors=q_loaded_str,
             res_freqs=res_freq_str,
             cw_freqs=cw_freq_str,
