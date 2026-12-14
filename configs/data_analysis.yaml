@@ -81,3 +81,11 @@ diagnostic:
   clipping_residuals: false       # save all groups post clipping residuals
   varying_group_size: false        # complete investigation into how changing the group size for averaging impacts results
 
+bump:
+  threshold: 2      #threshold for bump in terms of sigma
+  initial_binning_factor: 1  #start for rebin
+  binning_step: 1    #change between binning factors
+  max_bin_factor: 20
+  fs_min: 1       #min bin group for fine scan
+  fs_max: 30     # max bin group for fine scan
+  fs_step: 2     # step between binning factors
