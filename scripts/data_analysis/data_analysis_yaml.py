@@ -37,6 +37,7 @@ from axion_haloscope.groups               import group_creation, group_creation_
 from axion_haloscope.sigma_clipping       import claude_clipping, blue_clipping, finalise_specs, general_clipping
 from axion_haloscope.utils                import create_directory, find_project_root, load_yaml_config
 from axion_haloscope.MB_fit               import fit_to_candidates
+from axion_haloscope.bumpy_search          import bumpsearch
 
 mpl.use("Agg")
 #mpl.rcParams.update({
@@ -60,8 +61,8 @@ def main():
         sys.exit(f"Config file not found: {cfg_path}")
 
     cfg = load_yaml_config(cfg_path)
-    inp, sim, inj, qc, alg, base, rb, det, out, diag = (cfg[k] for k in ("input","simulation","injection","quality",
-                                                                         "alignment","baseline","rebin","detection","output","diagnostic"))
+    inp, sim, inj, qc, alg, base, rb, det, out, diag, bump = (cfg[k] for k in ("input","simulation","injection","quality",
+                                                                         "alignment","baseline","rebin","detection","output","diagnostic","bump"))
     # ----------------------------
     # Initialising Variables
     # ----------------------------
@@ -858,6 +859,7 @@ def main():
         print(f"[DETECT] Found {len(cands)} candidate(s) above threshold")
     
     graphs.plot_candidates(feqs_rebinned, z, theta, cands, main_plots_dir)
+    bumps=bumpsearch(cands,combined,rf,baseline, sigma_c, metadata.file_names,main_plots_dir, bump["threshold"],bump["initial_binning_factor"],bump["binning_step"],bump["max_bin_factor"],bump["fs_min"],bump["fs_max"],bump["fs_step"],bins=100)
 
 
     t1     = time.time()
