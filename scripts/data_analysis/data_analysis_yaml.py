@@ -798,7 +798,7 @@ def main():
 
     proc = []
     for s in specs:
-        processed, _baseline = remove_baseline(
+        processed, baseline = remove_baseline(
             s,
             window_length=base["sg_window_cold"],
             polyorder=base["sg_poly_cold"],
