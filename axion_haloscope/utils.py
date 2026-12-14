@@ -123,6 +123,7 @@ def load_yaml_config(
     det  = raw.get("detection",  {}) or {}
     out  = raw.get("output",     {}) or {}
     diag = raw.get("diagnostic", {}) or {}
+    bump = raw.get("bump",       {}) or {}
 
     cfg = {
         "input": {
@@ -221,7 +222,16 @@ def load_yaml_config(
             "group_average_diagnostics":  bool(_get(diag, "group_average_diagnostics", False)),
             "clipping_residuals":         bool(_get(diag, "clipping_residuals", False)),
             "varying_group_size":         bool(_get(diag, "varying_group_size", False)),
-                        
+
+        },
+        "bump": {
+            "threshold": float(_get(bump, "threshold", 1.0)),
+            "initial_binning_factor": int(_get(bump, "initial_binning_factor", 1)),
+            "binning_step": int(_get(bump, "binning_step", 1)),
+            "max_bin_factor": int(_get(bump, "max_bin_factor", 100)),
+            "fs_min": int(_get(bump, "fs_min", 1)),
+            "fs_max": int(_get(bump, "fs_max", 10)),
+            "fs_step": int(_get(bump, "fs_step", 1)),
         }
     }
     return cfg
