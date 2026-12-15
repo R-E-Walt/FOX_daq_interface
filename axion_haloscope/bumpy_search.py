@@ -1,17 +1,20 @@
 from __future__ import annotations
 import matplotlib.pyplot as plt
+
 import numpy as np
 from pathlib import Path
 import pyBumpHunter as bh
-from axion_haloscope.rebin import rebin_ml
 from scipy.special import gammainc as G 
 import math
 from tqdm import tqdm
-import pandas as pd
 from scipy.optimize import curve_fit
 import random as rnd
 from datetime import datetime
 from axion_haloscope.utils                import create_directory
+
+import matplotlib as mpl
+mpl.rcParams.update(mpl.rcParamsDefault)
+
 
 """
 Know that 
@@ -29,25 +32,21 @@ Use average and reference with PyBumpHunter to search for bumps
 """
 
 def bumpsearch(
-        cands: np.ndarray,
         power_spec: np.ndarray,
         freq_grid: np.ndarray,
-        background: np.ndarray,
         sigma_c: np.ndarray,
-        file_names: np.ndarray,
-        main_plots_dir: Path,
-        threshold: float,
-        initial_binning_factor: int,
-        binning_step: int,
-        max_bin_factor: int,
+        run_dir: Path,
         fs_start: int,
-        fs_end: int,
+        bin_width_max: int,
         fs_step: int,
         bins: int,
+        crop_min: float,
+        crop_max: float,
+        grand_spec_max: float,
+        
     ):
-    # later should figure out where to make binning options configurable
 
-    bump_dir = create_directory(main_plots_dir, "bump_search")
+    bump_dir = create_directory(run_dir, "bump_search")
     """
     Parameters
     ==========
@@ -62,115 +61,43 @@ def bumpsearch(
         extra potential threshold in terms of standard deviation
     """
 
-    """
-    Ok so stages:
-    1) put in your data
-    - gonna want to check that loading in right, is positive?
-    1b) could potentially require a background reference, but maybe not
-    - could change quite a lot
-    - use the baseline for this
-    """
-
-   # excess=unbinned_data-background
-    #if all(excess)<0:
-     #   raise ValueError("All data lies below expected background, consider recalculating your background")
-
-    """
-    2) scan the distribution for bumps
-    - first use peak heights: you want candidates over a certain sigma
-    - set an initial binning
-    - calculate the p values of the bumps
-    - then if there are any that stand out, use a window to bin them across a small range, changing start
-    - this way we don't have to scan everything (too much time)
-    """
-
-    # =====================================================
-    # Pick out some candidates
-    # =====================================================
-
-    #start with slightly tweaked version of find_candidates
-    min_separation=3
-    std=np.std(power_spec)
-    thresh=std
-    raw = np.where(power_spec >= thresh)[0].tolist()
-    if not raw:
-        return [], power_spec
-    cand_ind = []
-    i = 0
-    while i < len(raw):
-        j = i
-        group = [raw[i]]
-        while j + 1 < len(raw) and (raw[j+1] - raw[j]) <= min_separation:
-            j += 1
-            group.append(raw[j])
-        cand_ind.append(max(group, key=lambda k: power_spec[k]))
-        i = j + 1
-    
-    # =======================================================
-    # Scan alg 1
+    plt.figure()
+    plt.plot(freq_grid,power_spec)
+    plt.title("Combined spec")
+    plt.xlabel("Frequency [Hz]")
+    plt.ylabel("PSD [V^2/Hz]")
+    plt.xlim(-1e6,2.5e6)
+    plt.savefig(f"{bump_dir}/comb.png",dpi=150)
+    plt.close()
+# =======================================================
+    # Trim to get rid of SG end wobbles
     # =======================================================
 
-    """
-    If i wrap around, the moving window doesn't have to go all the way across, just move the length of the bins
-    """
     unbinned_data=[]
     freqs_short=[]
     sigmas=[]
     for i in range(0,len(power_spec)):
-        if 2e6>freq_grid[i]>-2.5e6:
+        if crop_max>freq_grid[i]>crop_min:
             unbinned_data.append(power_spec[i])
             freqs_short.append(freq_grid[i])
             sigmas.append(float(sigma_c[i]))
 
-    print(sigmas)
     unbinned=unbinned_data
 
-    """
-    
-    res_shift= np.zeros_like(unbinned)
-    m_tot=0
-   
-    for i in tqdm(range(initial_binning_factor, max_bin_factor, binning_step),desc="Performing bump search"):
-        unbinned=unbinned_data
-        n=0
-        while n<i:
-            conc_seg=unbinned[0:n+i]
-            unbin_extend=np.concatenate([unbinned,conc_seg])
-            for m in range(0,len(unbinned),i):
-                seg=unbin_extend[m+n:m+n+i]
-                val=np.sum(seg)/i
-                res_shift[m+n:m+n+i]=res_shift[m+n:m+n+i]+valEvents
-                if 50 in range(m+n,m+n+i):
-                    m_tot+=1
-
-                
-            n+=1
-
-    res_shift=res_shift/m_tot
-    z_shift=res_shift/sigma_c
-    plt.figure(figsize=(13, 7))
-    m=0
-
-    plt.plot(freq_grid,z_shift,color='black', linewidth=1)
-    #plt.xlim(-0.5e6,0.5e6)
-    #plt.ylim(0.0008,0.0009)
-    plt.xlabel("Frequency [Hz]")
-    plt.ylabel("Power [V^2/Hz]")
-    plt.grid()
-    #plt.legend()
-    plt.savefig(f"{bump_dir}/raised_bins.png", dpi=150)
-    plt.close()
-
-    """
+    # set maximum rebin to around 100 kHz width
+    fs_end = int(bin_width_max/((np.max(freqs_short)-np.min(freqs_short))/len(freqs_short)))
+    print(f"Maximum binning factor: {fs_end}")
+    print(f"Maximum bin width [Hz]: {(freqs_short[1]-freqs_short[0])*fs_end}")
+        
     # =====================================================
-    # Scan bits where p>0
+    # Average z score over diff bins
     # =====================================================
     """
     Maybe an average?
     """
     scan_val = np.zeros_like(unbinned)
 
-    for i in tqdm(range(0,len(scan_val)),desc="Performing scan on combined spec"):
+    for i in tqdm(range(0,len(scan_val)),desc="Performing bump scan on combined spec"):
         #if p_val[i]>0:
         ms=[]
         for m in range(fs_start, fs_end,fs_step):
@@ -182,32 +109,73 @@ def bumpsearch(
            
 
             weights = 1.0 / sseg**2
-            combined_sigma = np.sqrt(1.0 / np.average(weights))
-            
-
+           
             if np.sum(sseg)>0:
                 scan_val[i]=scan_val[i]+np.sum(weights * interval) / (np.sqrt(np.sum(weights)))
 
-    # =======================================================
-    # Scan alg 2
-    # =======================================================
+    scan_val=(scan_val/len(ms))
+    scan_val=scan_val*(grand_spec_max/np.max(scan_val))
 
-    scan_val=scan_val/len(ms)
-    #scan_val=scan_val/sigma_c
+    # =====================================================
+    # Pick out some candidates
+    # =====================================================
 
+    #start with slightly tweaked version of find_candidates
+
+    # by height and separation:
+    min_separation=3
+    std=np.std(scan_val)
+    thresh=std
+    raw = np.where(scan_val >= thresh)[0].tolist()
+    if not raw:
+        return [], scan_val
+    cand_ind = []
+    i = 0
+    while i < len(raw):
+        j = i
+        group = [raw[i]]
+        while j + 1 < len(raw) and (raw[j+1] - raw[j]) <= min_separation:
+            j += 1
+            group.append(raw[j])
+        cand_ind.append(max(group, key=lambda k: scan_val[k]))
+        i = j + 1
+
+    # by width
+    cand_suit=[]
+    for i in cand_ind:
+        m=i
+        n=i
+        while scan_val[m]>0 and m>0:
+            m=m-1
+        while scan_val[n]>0 and n<len(scan_val)-1:
+            n=n+1
+        diff=freqs_short[n]-freqs_short[m]
+        if 1e6>diff>1e3:
+            cand_suit.append(int(i))
+        else:
+            print("Candidate peak unsuitable width")
     
     plt.figure(figsize=(13,7))
     plt.plot(freqs_short,scan_val)
+    freqs_short=np.asarray(freqs_short)
+    cand_suit=np.asarray(cand_suit)
+    if len(cand_suit)>0:
+        plt.scatter(freqs_short[cand_suit],scan_val[cand_suit],color='orange',label="Candidates")
+    plt.hlines(thresh,  xmin=np.min(freqs_short), xmax=np.max(freqs_short),color="tab:red", ls="--", label=f"threshold ({thresh:.2f}σ)")
+    plt.hlines(3, xmin=np.min(freqs_short), xmax=np.max(freqs_short),color="tab:orange", ls="--", label=f"Observation (3σ)")
+    plt.hlines(5, xmin=np.min(freqs_short), xmax=np.max(freqs_short),color="tab:purple", ls="--", label=f"Discovery (5σ)")
+    plt.xlim(np.min(freqs_short),np.max(freqs_short))
+    plt.legend()
     plt.xlabel("Frequency [Hz]")
-    #plt.xlim(-0.5e6,1.5e6)
-   # for cand in cands:
-    #    if scan_val[cand]>0:
-     #       plt.scatter(freqs_short[cand],scan_val[cand],color='orange')
-    plt.ylabel("Amplitude relative to expected noise")
-    plt.title("Second stage bump search")
+    plt.ylabel("Z Score")
+    plt.title("Grand spectrum bin averages")
     plt.tight_layout()
-    plt.savefig(f"{bump_dir}/scan_val.png",dpi=150)
+    plt.savefig(f"{bump_dir}/grand_average.png",dpi=150)
     plt.close()
+
+    # =======================================================
+    # Compare noise to Gaussian
+    # =======================================================
 
     hist=np.histogram(scan_val,bins=bins,density=True)
     bin_centers=[]
@@ -221,37 +189,26 @@ def bumpsearch(
     guess = [np.max(hist[0]),0,np.std(bin_centers)]
     params,cov=curve_fit(gauss,bin_centers,hist[0],guess)
     errs=np.sqrt(np.diag(cov))
+
     x_fit=np.linspace(np.min(hist[1]),np.max(bin_centers),500)
     y_fit=gauss(x_fit,*params)
     plt.figure()
     plt.hist(scan_val,bins=bins,color='cornflowerblue', label="Rebinned z averages",density=True)
     plt.plot(x_fit,y_fit,color="black",ls='--',label='Gaussian least squares')
     plt.xlabel("Z-score value of rebinned scan")
-    #plt.ylim(0,1.5)
     plt.legend()
+    plt.title("Gaussian-Noise Comparison")
     plt.ylabel("Normalised counts")
     plt.grid()
     plt.savefig(f"{bump_dir}/scan_hist.png",dpi=150)
     plt.close()
 
-    #df={"Candidate freq": freqs_short[cands], "Bump search significance": scan_val[cands]}
-    #df1=pd.DataFrame(data=df)
-    #print(df1)
-    
-
-
-    N = 500000
-    mydata=[]
-    i = 1
-    while i < N+1:
-        valuex=rnd.gauss(params[1],params[2])
-        mydata.append(valuex)
-        i += 1
-
-    ref=np.histogram(mydata, bins=bins,density=True)   
-
+    # ================================
+    # Residuals from Gaussian
+    # ================================
 
     plt.figure(figsize=(12, 8))
+    
     plt.title("Test distribution")
     scan=plt.hist(
                 scan_val,
@@ -262,50 +219,143 @@ def bumpsearch(
                 density=True
     )
 
-
     resid=[]
+    fit_hist_x=[]
+    fit_hist_y=[]
     for i in range(0,len(bin_centers)):
         nearest=np.argmin(np.abs(x_fit-scan[1][i]))
+        fit_hist_y.append(y_fit[nearest])
+        fit_hist_x.append(x_fit[nearest])
         resid.append(scan[0][i]-y_fit[nearest])
 
     plt.figure()
     plt.step(bin_centers,resid)
     plt.title("Residuals from Gaussian")
-    plt.xlabel("($\overline{P}_{obs}$-SG)/$sigma$")
+    plt.grid()
+    plt.xlabel(r"($\overline{P}_{obs}$-SG)/$\sigma$")
     plt.ylabel("Normalised count")
     plt.savefig(f"{bump_dir}/residuals.png",dpi=150)
     plt.close()
-        
 
-    """
+    # Check that the reference Gaussian still looks ok
+    
+    plt.figure()
+    plt.step(bin_centers,scan[0])
+    plt.step(bin_centers, fit_hist_y)
+    plt.title("Model Hist Check")
+    plt.xlabel(r"($\overline{P}_{obs}$-SG)/$\sigma$")
+    plt.ylabel("Normalised count")
+    plt.savefig(f"{bump_dir}/model_check.png",dpi=150)
+    plt.close()
+            
+
+    # ======================================
+    # Averaged residuals for rebinned hist
+    # ======================================
+
+    res_avg = np.zeros_like(scan[0])
+    additions=np.zeros_like(scan[0])
+
+    unbinned=scan[0]
+    
+    for i in tqdm(range(0,len(res_avg)),desc="Performing scan on histogram"):
+        for m in range(1, 8,1):
+            left = int(i - m // 2)
+            right = left + m
+            interval=np.asarray(unbinned[left:right])
+            res_avg[i]=res_avg[i]+np.mean(interval)
+            additions[i]=additions[i]+1
+
+    res_avg=res_avg/additions
+
+
+    resid=[]
+    fit_hist_x=[]
+    fit_hist_y=[]
+    for i in range(0,len(bin_centers)):
+        nearest=np.argmin(np.abs(x_fit-scan[1][i]))
+        fit_hist_y.append(y_fit[nearest])
+        fit_hist_x.append(x_fit[nearest])
+        resid.append(res_avg[i]-y_fit[nearest])
+
+    plt.figure()
+    plt.step(bin_centers,resid)
+    plt.title("Residuals from Gaussian (Rebinned)")
+    plt.grid()
+    plt.xlabel(r"($\overline{P}_{obs}$-SG)/$\sigma$")
+    plt.ylabel("Normalised count")
+    plt.savefig(f"{bump_dir}/residuals_avg.png",dpi=150)
+    plt.close()
+
+    # ===================================================
+    # Filter Candidates based on Gaussian residuals
+    # ===================================================
+
+    cands_final=[]
+    for idx in cand_suit:
+        cand_z=scan_val[idx]
+        closest=np.argmin(np.abs(bin_centers-cand_z))
+        if bin_centers[closest]<-1*np.min(bin_centers):
+            mirror=np.argmin(np.abs(bin_centers+cand_z))
+            if resid[closest]>0 and resid[closest]>resid[mirror]:
+                cands_final.append(idx)
+        else:
+            cands_final.append(idx)
+
+    plt.figure(figsize=(13,7))
+    plt.plot(freqs_short,scan_val)
+    freqs_short=np.asarray(freqs_short)
+    cands_final=np.asarray(cands_final)
+    if len(cands_final)>0:
+        plt.scatter(freqs_short[cands_final],scan_val[cands_final],color='orange',label="Candidates")
+    plt.hlines(thresh,  xmin=np.min(freqs_short), xmax=np.max(freqs_short),color="tab:red", ls="--", label=f"threshold ({thresh:.2f}σ)")
+    plt.hlines(3, xmin=np.min(freqs_short), xmax=np.max(freqs_short),color="tab:orange", ls="--", label=f"Observation (3σ)")
+    plt.hlines(5, xmin=np.min(freqs_short), xmax=np.max(freqs_short),color="tab:purple", ls="--", label=f"Discovery (5σ)")
+    plt.xlim(np.min(freqs_short),np.max(freqs_short))
+    plt.legend()
+    plt.xlabel("Frequency [Hz]")
+    plt.ylabel("Z Score")
+    plt.title("Grand spectrum with filterted candidates")
+    plt.tight_layout()
+    plt.savefig(f"{bump_dir}/filtered_cand.png",dpi=150)
+    plt.close()
+
+    # =========================
+    # PyBumpHunter
+    # =========================
+    
+    rang = [np.min(x_fit),np.max(x_fit)]
+    hunter = bh.BumpHunter1D(
+    rang=rang,
+    width_min=1,
+    width_max=6,
+    width_step=1,
+    scan_step=1,
+    npe=100,
+    nworker=1,
+    seed=None,
+    )
+
+    # Call the bump_scan method
+    print("####bump_scan call####")
+    begin = datetime.now()
+    hunter.bump_scan(scan[0], fit_hist_y)
+    end = datetime.now()
+    print(f"time={end - begin}")
+    print("")
+
+    # Print bump
+    print(hunter.bump_info(scan[0]))
+
+    # Get and save tomography plot
+    # P values for different tested widths of window
+    hunter.plot_tomography(scan[0], filename=f"{bump_dir}/tomography.png")
+
+    # Get and save bump plot
+    hunter.plot_bump(scan[0], fit_hist_y, filename=f"{bump_dir}/bump.png")
+
+    # Get and save statistics plot
+    hunter.plot_stat(show_Pval=True, filename=f"{bump_dir}/BH_statistics.png")
    
-    for i in tqdm(range(power_spec.size), desc="Performing scan on combined spec"):
-    
-    width_results = []
-
-    for m in valid_widths:
-        left = i - m // 2
-        right = left + m
-
-        if left < 0 or right > power_spec.size:
-            continue
-
-        x = unbinned[left:right]
-        sigma = sigma_c[left:right]
-        valid = np.isfinite(x) & np.isfinite(sigma) & (sigma > 0)
-
-        if not np.any(valid):
-            continue
-
-        weights = 1.0 / sigma[valid]**2
-        combined = np.sum(weights * x[valid])
-        combined_sigma = np.sqrt(1.0 / np.sum(weights))
-
-        width_results.append(combined / combined_sigma)
-
-    if width_results:
-        scan_val[i] = max(width_results)
-    
-    """
-    return scan_val
+    return scan_val, errs
 
